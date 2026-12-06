@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCL 社区食堂配置工作台</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #1a2027; --border: #2d3742;
+    --text: #d8dee4; --muted: #8b98a5; --accent: #4ea1ff;
+    --add: #2ea043; --del: #f85149; --warn: #d29922;
+    --add-bg: rgba(46,160,67,.15); --del-bg: rgba(248,81,73,.13);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", monospace;
+  }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 24px; }
+  .full { grid-column: 1 / -1; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+  }
+  .panel h2 { margin: 0 0 10px; font-size: 14px; color: var(--accent); }
+  textarea {
+    width: 100%; min-height: 220px; resize: vertical;
+    background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px; font-family: inherit; font-size: 13px;
+    tab-size: 2;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  input, select, button {
+    background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font-size: 13px;
+  }
+  input { flex: 1; min-width: 120px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #08111f; font-weight: 600; }
+  button:hover { border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  .edits { list-style: none; padding: 0; margin: 0 0 10px; }
+  .edits li {
+    display: flex; gap: 6px; align-items: center; padding: 6px 0;
+    border-bottom: 1px dashed var(--border); flex-wrap: wrap;
+  }
+  .edits li code { color: var(--warn); }
+  .diff {
+    font-family: ui-monospace, monospace; font-size: 12.5px;
+    max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 6px;
+  }
+  .dline { display: flex; white-space: pre; padding: 1px 0; }
+  .dline .gutter { width: 42px; flex: none; text-align: right; padding-right: 8px; color: var(--muted); user-select: none; }
+  .dline .sign { width: 16px; flex: none; text-align: center; }
+  .dline.add { background: var(--add-bg); }
+  .dline.del { background: var(--del-bg); }
+  .dline.add .sign { color: var(--add); }
+  .dline.del .sign { color: var(--del); }
+  .dline .body { flex: 1; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin-left: 6px; }
+  .badge.ok { background: var(--add-bg); color: var(--add); }
+  .badge.bad { background: var(--del-bg); color: var(--del); }
+  .stat { color: var(--muted); font-size: 12px; margin: 8px 0; }
+  .stat b { color: var(--text); }
+  .status-explicit { color: var(--add); }
+  .status-explicit-equal { color: var(--warn); }
+  .status-default { color: var(--muted); }
+  .status-extra { color: var(--accent); }
+  pre.patch {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; max-height: 280px; overflow: auto; font-size: 12px;
+  }
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .tabs button { border-radius: 6px 6px 0 0; }
+  .tabs button.active { background: var(--accent); color: #08111f; }
+  .hidden { display: none; }
+  .err { color: var(--del); font-size: 12px; margin-top: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NCL 社区食堂配置工作台</h1>
+  <p>无损改写:注释、空行、缩进、引号、行尾原样保留。粘贴配置 → 加修改 → 看逐行差异与补丁。</p>
+</header>
+
+<div class="wrap">
+  <div class="panel">
+    <h2>① 原始配置</h2>
+    <textarea id="source" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="loadSample">载入示例</button>
+      <button id="checkRoundtrip">校验无损往返</button>
+      <span id="rtResult"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>② 修改操作</h2>
+    <div class="row">
+      <select id="op">
+        <option value="set">set 改值/新增</option>
+        <option value="delete">delete 删除键</option>
+        <option value="list-insert">list-insert 列表插入</option>
+        <option value="list-remove">list-remove 列表删除</option>
+      </select>
+      <input id="path" placeholder="路径,如 hours.open 或 servers[0]">
+      <input id="value" placeholder="值(set/插入时)">
+      <input id="index" type="number" placeholder="下标(列表)" style="max-width:90px;flex:none">
+      <select id="policy">
+        <option value="keep-leading">保留前导注释</option>
+        <option value="take-leading">连带前导注释</option>
+      </select>
+      <button id="addEdit">加入</button>
+    </div>
+    <ul class="edits" id="editList"></ul>
+    <div class="row">
+      <button class="primary" id="runApply">应用全部修改</button>
+      <button id="clearEdits">清空修改</button>
+    </div>
+    <div class="err" id="applyErr"></div>
+  </div>
+
+  <div class="panel full">
+    <h2>③ 改写结果</h2>
+    <textarea id="result" spellcheck="false" readonly></textarea>
+    <div class="stat" id="diffStat"></div>
+  </div>
+
+  <div class="panel full">
+    <h2>④ 逐行差异(实际差异行数 vs 理论最小值)</h2>
+    <div class="diff" id="diffView"></div>
+  </div>
+
+  <div class="panel">
+    <h2>⑤ 默认值对照</h2>
+    <div class="row">
+      <textarea id="defaultDoc" placeholder="粘贴默认配置" style="min-height:120px"></textarea>
+    </div>
+    <div class="row"><button id="runDefaults">对照默认值</button></div>
+    <div id="defaultsView"></div>
+  </div>
+
+  <div class="panel">
+    <h2>⑥ 补丁(可应用 / 可回退)</h2>
+    <div class="row"><button id="runPatch">生成补丁并双向验证</button></div>
+    <div id="patchStatus" class="stat"></div>
+    <pre class="patch" id="patchView"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let edits = [];
+
+const SAMPLE = `# 一号社区食堂后台配置
+name: "社区一食堂"
+# 营业时间(别删,街道平台要读)
+hours:
+  open: "06:30"      # 早餐开始
+  close: '20:00'
+servers:
+  - 10.0.0.1
+  - 10.0.0.2          # 备用节点,月底下线
+  - host: db-1
+    port: 5432
+notice:
+  """
+  红烧肉周五供应
+  # 这一行是字符串内容,不是注释
+  """
+ratio: 0.85
+enabled: true
+`;
+
+$("loadSample").onclick = () => { $("source").value = SAMPLE; };
+$("source").value = SAMPLE;
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+$("addEdit").onclick = () => {
+  const op = $("op").value;
+  const path = $("path").value.trim();
+  if (!path) { alert("请填写路径"); return; }
+  const ed = {op, path, policy: $("policy").value};
+  if (op === "set" || op === "list-insert") {
+    const raw = $("value").value;
+    ed.value = coerce(raw);
+  }
+  if (op.startsWith("list-")) ed.index = parseInt($("index").value || "0", 10);
+  edits.push(ed);
+  renderEdits();
+};
+
+function coerce(raw) {
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  if (raw === "null" || raw === "~") return null;
+  if (/^-?\d+$/.test(raw)) return parseInt(raw, 10);
+  if (/^-?\d+\.\d+$/.test(raw)) return parseFloat(raw);
+  return raw;
+}
+
+function renderEdits() {
+  $("editList").innerHTML = edits.map((e, i) =>
+    `<li><code>${e.op}</code> <b>${e.path}</b>` +
+    (e.value !== undefined ? ` = ${JSON.stringify(e.value)}` : "") +
+    (e.index !== undefined ? ` [${e.index}]` : "") +
+    ` <span class="badge bad" style="cursor:pointer" data-i="${i}">移除</span></li>`
+  ).join("");
+  $("editList").querySelectorAll(".badge").forEach(b => b.onclick = () => {
+    edits.splice(+b.dataset.i, 1); renderEdits();
+  });
+}
+$("clearEdits").onclick = () => { edits = []; renderEdits(); };
+
+function renderDiff(ops) {
+  const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  $("diffView").innerHTML = ops.map(o => {
+    const cls = o.op === "+" ? "add" : o.op === "-" ? "del" : "";
+    return `<div class="dline ${cls}">
+      <span class="gutter">${o.old_no || ""}</span>
+      <span class="gutter">${o.new_no || ""}</span>
+      <span class="sign">${o.op === " " ? "" : o.op}</span>
+      <span class="body">${esc(o.text.replace(/\r?\n$/, ""))}</span>
+    </div>`;
+  }).join("");
+}
+
+$("runApply").onclick = async () => {
+  $("applyErr").textContent = "";
+  try {
+    const data = await post("/api/apply", {source: $("source").value, edits});
+    $("result").value = data.result;
+    renderDiff(data.diff);
+    const s = data.stats;
+    const tight = s.changed <= data.theoretical_min;
+    $("diffStat").innerHTML =
+      `实际改动行 <b>${s.changed}</b>(+${s.added}/-${s.removed}) · ` +
+      `理论最小 <b>${data.theoretical_min}</b> · 上下文未改行 <b>${s.context}</b>` +
+      `<span class="badge ${tight ? "ok" : "bad"}">${tight ? "差异行数达标" : "超出理论值"}</span>`;
+  } catch (e) { $("applyErr").textContent = e.message; }
+};
+
+$("checkRoundtrip").onclick = async () => {
+  try {
+    const data = await post("/api/parse", {source: $("source").value});
+    $("rtResult").innerHTML = data.byte_identical
+      ? `<span class="badge ok">解析→写回 一字节不差</span>`
+      : `<span class="badge bad">往返不一致!</span>`;
+  } catch (e) { $("rtResult").innerHTML = `<span class="badge bad">${e.message}</span>`; }
+};
+
+$("runDefaults").onclick = async () => {
+  try {
+    const data = await post("/api/defaults", {
+      explicit: $("source").value, default: $("defaultDoc").value,
+    });
+    const label = {
+      "explicit": "显式且不同", "explicit-equal": "显式但等于默认",
+      "default": "用默认值", "extra": "默认里没有",
+    };
+    $("defaultsView").innerHTML = `<table><thead><tr>
+      <th>路径</th><th>状态</th><th>显式值</th><th>默认值</th></tr></thead><tbody>` +
+      data.rows.map(r => `<tr>
+        <td>${r.path}</td>
+        <td class="status-${r.status}">${label[r.status] || r.status}</td>
+        <td>${r.explicit_value !== undefined ? JSON.stringify(r.explicit_value) : ""}</td>
+        <td>${r.default_value !== undefined ? JSON.stringify(r.default_value) : ""}</td>
+      </tr>`).join("") + "</tbody></table>";
+  } catch (e) { $("defaultsView").innerHTML = `<div class="err">${e.message}</div>`; }
+};
+
+$("runPatch").onclick = async () => {
+  try {
+    const old = $("source").value;
+    const newDoc = $("result").value;
+    if (!newDoc) { alert("请先应用修改生成结果"); return; }
+    const data = await post("/api/patch", {old, "new": newDoc});
+    $("patchView").textContent = JSON.stringify(data.patch, null, 2);
+    $("patchStatus").innerHTML =
+      `操作行数 <b>${data.op_count}</b> · ` +
+      `应用一致 <span class="badge ${data.apply_matches ? "ok":"bad"}">${data.apply_matches}</span> · ` +
+      `回退一字节不差 <span class="badge ${data.revert_matches ? "ok":"bad"}">${data.revert_matches}</span>`;
+  } catch (e) { $("patchStatus").innerHTML = `<span class="err">${e.message}</span>`; }
+};
+</script>
+</body>
+</html>
